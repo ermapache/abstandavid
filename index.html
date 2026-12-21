@@ -1,0 +1,2013 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Abstand</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #171615;
+    --panel-bg: #1b1a18;
+    --surface: #22211e;
+    --control: #272623;
+    --control-hover: #31302c;
+    --fg: #f2f1ed;
+    --fg-muted: #98948d;
+    --fg-dim: #68655f;
+    --hairline: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.11);
+    --border-hover: rgba(255, 255, 255, 0.24);
+    --stage-outline: rgba(255, 255, 255, 0.07);
+    --seg-fill: rgba(242, 241, 237, 0.14);
+    --seg-border: rgba(242, 241, 237, 0.65);
+    --slider-track: rgba(255, 255, 255, 0.15);
+    --slider-fill: #e8e6e0;
+    --slider-thumb: #f7f6f2;
+    --rec: #e5484d;
+    --rec-hover: #f0565b;
+    --ok: #68b684;
+    --drop-bg: rgba(242, 241, 237, 0.08);
+    --drop-border: rgba(242, 241, 237, 0.42);
+    --sb-thumb: rgba(255, 255, 255, 0.22);
+    --sb-track: transparent;
+    --radius: 5px;
+    --radius-sm: 3.5px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  html.light, body.light {
+    color-scheme: light;
+    --bg: #FDFDFD;
+    --panel-bg: #f3f3f0;
+    --surface: #e7e7e2;
+    --control: #ffffff;
+    --control-hover: #ecece7;
+    --fg: #171615;
+    --fg-muted: #5a5752;
+    --fg-dim: #8a867f;
+    --hairline: rgba(0, 0, 0, 0.09);
+    --border: rgba(0, 0, 0, 0.16);
+    --border-hover: rgba(0, 0, 0, 0.34);
+    --stage-outline: rgba(0, 0, 0, 0.1);
+    --seg-fill: rgba(23, 22, 21, 0.12);
+    --seg-border: rgba(23, 22, 21, 0.65);
+    --slider-track: rgba(0, 0, 0, 0.16);
+    --slider-fill: #242321;
+    --slider-thumb: #171615;
+    --rec: #d9383e;
+    --rec-hover: #c52f35;
+    --ok: #2c8a52;
+    --drop-bg: rgba(23, 22, 21, 0.06);
+    --drop-border: rgba(23, 22, 21, 0.38);
+    --sb-thumb: rgba(0, 0, 0, 0.24);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font: 12px/1.4 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    overflow: hidden;
+  }
+  #app[data-dock="right"]  { flex-direction: row; }
+  #app[data-dock="left"]   { flex-direction: row-reverse; }
+  #app[data-dock="bottom"] { flex-direction: column; }
+  #app[data-dock="top"]    { flex-direction: column-reverse; }
+
+  body.clean #editor,
+  body.clean #splitter { display: none; }
+
+  #viewer-pane {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  #stage {
+    position: relative;
+    flex: 0 0 auto;
+    user-select: none;
+    outline: 1px solid var(--stage-outline);
+  }
+  body.clean #stage { outline: none; }
+
+  #sabbia, #sabbia-svg { width: 100%; height: 100%; display: block; }
+  #sabbia-svg { display: none; touch-action: none; }
+  #sabbia-svg svg { width: 100%; height: 100%; display: block; }
+
+  #splitter {
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 5;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    user-select: none;
+  }
+  #splitter::before {
+    content: "";
+    position: absolute;
+    background: var(--hairline);
+    transition: background 0.14s ease;
+  }
+  #splitter::after {
+    content: "";
+    border-radius: 99px;
+    background: var(--fg-dim);
+    opacity: 0;
+    transition: opacity 0.14s ease, background 0.14s ease;
+  }
+  #splitter:hover::before,
+  #splitter.dragging::before { background: var(--border-hover); }
+  #splitter:hover::after,
+  #splitter.dragging::after { opacity: 0.9; background: var(--fg-muted); }
+
+  #app[data-dock="left"] #splitter,
+  #app[data-dock="right"] #splitter {
+    width: 7px;
+    height: 100%;
+    cursor: col-resize;
+  }
+  #app[data-dock="left"] #splitter::before,
+  #app[data-dock="right"] #splitter::before {
+    top: 0; bottom: 0; left: 3px; width: 1px;
+  }
+  #app[data-dock="left"] #splitter::after,
+  #app[data-dock="right"] #splitter::after {
+    width: 3px; height: 28px;
+  }
+
+  #app[data-dock="top"] #splitter,
+  #app[data-dock="bottom"] #splitter {
+    height: 7px;
+    width: 100%;
+    cursor: row-resize;
+  }
+  #app[data-dock="top"] #splitter::before,
+  #app[data-dock="bottom"] #splitter::before {
+    left: 0; right: 0; top: 3px; height: 1px;
+  }
+  #app[data-dock="top"] #splitter::after,
+  #app[data-dock="bottom"] #splitter::after {
+    height: 3px; width: 32px;
+  }
+
+  #editor {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel-bg);
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+  }
+  #app[data-dock="left"] #editor,
+  #app[data-dock="right"] #editor {
+    height: 100%;
+    min-width: 304px;
+  }
+  #app[data-dock="top"] #editor,
+  #app[data-dock="bottom"] #editor {
+    width: 100%;
+    min-height: 128px;
+  }
+
+  .editor-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 38px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--hairline);
+    user-select: none;
+    cursor: grab;
+    touch-action: none;
+  }
+  .editor-header:active { cursor: grabbing; }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .grip-icon {
+    width: 10px;
+    height: 12px;
+    color: var(--fg-dim);
+    opacity: 0.55;
+    transition: opacity 0.14s;
+    flex: 0 0 auto;
+  }
+  .editor-header:hover .grip-icon { opacity: 1; }
+  .brand-title {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    color: var(--fg);
+  }
+
+  .dock-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    padding: 2px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--hairline);
+    flex: 0 0 auto;
+  }
+  .dock-btn {
+    width: 22px;
+    height: 20px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--fg-muted);
+  }
+  .dock-btn:hover { background: var(--control-hover); color: var(--fg); }
+  .dock-btn.attivo {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .dock-btn svg { width: 12px; height: 12px; display: block; }
+
+  .editor-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) var(--sb-track);
+  }
+  @supports not (scrollbar-color: auto) {
+    .editor-body { scrollbar-width: auto; }
+    .editor-body::-webkit-scrollbar { width: 6px; height: 6px; }
+    .editor-body::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 99px; }
+    .editor-body::-webkit-scrollbar-track { background: transparent; }
+  }
+
+  .editor-sections {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(276px, 1fr));
+    align-items: start;
+  }
+  #app[data-dock="top"] .editor-sections,
+  #app[data-dock="bottom"] .editor-sections {
+    grid-template-columns: repeat(auto-fit, minmax(256px, 1fr));
+  }
+
+  .editor-footer {
+    flex: 0 0 auto;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border-top: 1px solid var(--hairline);
+    font: 10.5px/1 var(--font-mono);
+    color: var(--fg-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  details.sec {
+    border-bottom: 1px solid var(--hairline);
+    border-right: 1px solid var(--hairline);
+    min-width: 0;
+  }
+  details.sec > summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 12px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    user-select: none;
+  }
+  details.sec > summary::-webkit-details-marker { display: none; }
+  details.sec > summary:hover { color: var(--fg); background: rgba(255,255,255,0.02); }
+  body.light details.sec > summary:hover { background: rgba(0,0,0,0.025); }
+  details.sec > summary::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    flex: 0 0 auto;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    rotate: -90deg;
+    opacity: 0.7;
+  }
+  details.sec[open] > summary::before { rotate: 0deg; }
+  details.sec[open] > summary { color: var(--fg); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    details.sec > summary::before,
+    details.sub-sec > summary::before { transition: rotate 0.16s ease; }
+    details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+      transition: block-size 0.18s ease, content-visibility 0.18s ease allow-discrete;
+    }
+    details:not([open])::details-content { block-size: 0; }
+  }
+
+  .sec-body {
+    padding: 0 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  details.sub-sec {
+    border-top: 1px solid var(--hairline);
+    padding-top: 8px;
+    margin-top: 2px;
+  }
+  details.sub-sec > summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    user-select: none;
+  }
+  details.sub-sec > summary::-webkit-details-marker { display: none; }
+  details.sub-sec > summary:hover { color: var(--fg); }
+  details.sub-sec > summary::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    flex: 0 0 auto;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    rotate: -90deg;
+  }
+  details.sub-sec[open] > summary::before { rotate: 0deg; }
+  details.sub-sec[open] > summary { color: var(--fg-muted); margin-bottom: 8px; }
+
+  .row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+  .row-nowrap { display: flex; gap: 5px; align-items: center; }
+  .stack { display: flex; flex-direction: column; gap: 6px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .spacer { flex: 1 1 auto; }
+
+  button {
+    height: 26px;
+    padding: 0 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    background: var(--control);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font: 500 11.5px/1 var(--font-sans);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  body.light button:not(.attivo):not(.primary):not(.rec-on):not(.dock-btn):not(.ghost) {
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+  }
+  body.light .seg-group > button,
+  body.light .stepper > button { box-shadow: none; }
+  button:hover { background: var(--control-hover); border-color: var(--border-hover); }
+  button:active { opacity: 0.86; }
+  button:disabled { opacity: 0.38; cursor: default; pointer-events: none; }
+  button:focus-visible, select:focus-visible, input[type="number"]:focus-visible {
+    outline: 1.5px solid var(--fg-muted);
+    outline-offset: 1px;
+  }
+  button.attivo {
+    background: var(--fg);
+    border-color: var(--fg);
+    color: var(--bg);
+  }
+  button.attivo span { color: var(--bg); }
+  button.attivo kbd { color: var(--bg); border-color: rgba(128,128,128,0.4); opacity: 0.72; }
+  button.primary {
+    background: var(--fg);
+    border-color: var(--fg);
+    color: var(--bg);
+  }
+  button.primary:hover { opacity: 0.9; background: var(--fg); }
+  button.primary kbd { color: var(--bg); border-color: rgba(128,128,128,0.4); opacity: 0.72; }
+  button.ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--fg-muted);
+  }
+  button.ghost:hover { background: var(--control); color: var(--fg); }
+  button.rec-on {
+    border-color: var(--rec);
+    background: var(--rec);
+    color: #fff;
+  }
+  button.rec-on:hover { background: var(--rec-hover); border-color: var(--rec-hover); }
+  button.rec-on kbd { color: #fff; border-color: rgba(255,255,255,0.35); }
+  button svg.ic { width: 11px; height: 11px; flex: 0 0 auto; display: block; }
+
+  kbd {
+    font: 500 9.5px/1 var(--font-mono);
+    color: var(--fg-dim);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1.5px 4px;
+    margin-left: 1px;
+  }
+
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    gap: 2px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    height: 26px;
+  }
+  .seg-group.full { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+  .seg-group > button {
+    height: 20px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg-muted);
+    font-size: 11px;
+  }
+  .seg-group > button:hover { color: var(--fg); background: rgba(255,255,255,0.05); }
+  body.light .seg-group > button:hover { background: rgba(0,0,0,0.05); }
+  .seg-group > button.attivo {
+    background: var(--fg);
+    color: var(--bg);
+  }
+
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    height: 26px;
+    overflow: hidden;
+  }
+  .stepper > button {
+    height: 24px;
+    width: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--fg-muted);
+  }
+  .stepper > button:hover { background: var(--control-hover); color: var(--fg); }
+  .zoom-val {
+    min-width: 44px;
+    text-align: center;
+    font: 500 11px/1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+    border-left: 1px solid var(--hairline);
+    border-right: 1px solid var(--hairline);
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .num-field {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 6px;
+    gap: 3px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    transition: border-color 0.12s;
+  }
+  .num-field:focus-within { border-color: var(--border-hover); }
+  .num-field input[type="number"] {
+    width: 42px;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: 500 11px/1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    padding: 0;
+    outline: none;
+    -moz-appearance: textfield;
+  }
+  .num-field.sm input[type="number"] { width: 34px; }
+  .num-field input[type="number"]::-webkit-outer-spin-button,
+  .num-field input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .num-field .unit {
+    font: 10.5px/1 var(--font-mono);
+    color: var(--fg-dim);
+    user-select: none;
+  }
+
+  select {
+    height: 26px;
+    padding: 0 22px 0 8px;
+    background-color: var(--surface);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%2398948d' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 6px center;
+    background-size: 11px;
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font: 500 11.5px/1 var(--font-sans);
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+  }
+  select:hover { border-color: var(--border-hover); }
+
+  label.slider-row {
+    display: grid;
+    grid-template-columns: 82px minmax(64px, 1fr) 38px;
+    align-items: center;
+    gap: 8px;
+    height: 22px;
+    font-size: 11.5px;
+    color: var(--fg-muted);
+  }
+  label.slider-row > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  label.slider-row:hover > span { color: var(--fg); }
+  label.slider-row output {
+    text-align: right;
+    font: 11px/1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-muted);
+  }
+
+  input[type="range"] {
+    --slider-track-size: 2px;
+    --slider-thumb-size: 10px;
+    --attr-min: 0;
+    --attr-max: 1;
+    --control-value: 0;
+    --slider-progress: calc((var(--control-value) - var(--attr-min)) / max(0.0001, (var(--attr-max) - var(--attr-min))) * 100%);
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]:focus-visible {
+    outline: 1.5px solid var(--fg-muted);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: var(--slider-track-size);
+    border-radius: 99px;
+    background: linear-gradient(
+      to right,
+      var(--slider-fill) var(--slider-progress),
+      var(--slider-track) var(--slider-progress)
+    );
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: var(--slider-thumb-size);
+    height: var(--slider-thumb-size);
+    margin-top: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+    border-radius: 50%;
+    background: var(--slider-thumb);
+    border: 0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    transition: transform 0.1s ease;
+  }
+  input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.18); }
+  input[type="range"]::-moz-range-track {
+    height: var(--slider-track-size);
+    border-radius: 99px;
+    background: var(--slider-track);
+    border: 0;
+  }
+  input[type="range"]::-moz-range-progress {
+    height: var(--slider-track-size);
+    border-radius: 99px;
+    background: var(--slider-fill);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: var(--slider-thumb-size);
+    height: var(--slider-thumb-size);
+    border-radius: 50%;
+    background: var(--slider-thumb);
+    border: 0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  }
+
+  .kf-row {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    font-size: 11.5px;
+  }
+  .kf-badge {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    color: var(--fg-muted);
+    font: 600 10px/1 var(--font-mono);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .kf-pan {
+    font: 10.5px/1 var(--font-mono);
+    color: var(--fg-dim);
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .meta-lbl {
+    font-size: 11px;
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+  .mono-val {
+    font: 11px/1 var(--font-mono);
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font: 11px/1 var(--font-mono);
+    color: var(--fg-dim);
+    margin-left: auto;
+  }
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--fg-dim);
+    opacity: 0.6;
+  }
+  .status-pill.ready { color: var(--fg-muted); }
+  .status-pill.ready .status-dot { background: var(--ok); opacity: 1; }
+  .status-pill.busy .status-dot { background: var(--fg); opacity: 1; animation: blink 0.9s infinite; }
+
+  .rec-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--rec);
+    flex: 0 0 auto;
+  }
+  button.rec-on .rec-dot { background: #fff; animation: blink 1s infinite; }
+
+  .motion-track {
+    position: relative;
+    height: 26px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background-color: var(--surface);
+    background-image: linear-gradient(90deg, var(--hairline) 1px, transparent 1px);
+    background-size: 25% 100%;
+    user-select: none;
+    touch-action: none;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .motion-seg {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    min-width: 16px;
+    background: var(--seg-fill);
+    border: 1px solid var(--seg-border);
+    border-radius: 3px;
+    cursor: grab;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 500 10px/1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--fg);
+  }
+  .motion-seg:active { cursor: grabbing; }
+  .motion-seg-lbl { pointer-events: none; padding: 0 9px; opacity: 0.92; }
+  .m-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 9px;
+    cursor: ew-resize;
+    z-index: 2;
+  }
+  .m-handle-l { left: -1px; }
+  .m-handle-r { right: -1px; }
+  .m-handle::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--fg);
+    opacity: 0.7;
+  }
+  .m-handle-l::after { left: 2.5px; }
+  .m-handle-r::after { right: 2.5px; }
+  .motion-playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1.5px;
+    background: var(--rec);
+    pointer-events: none;
+    transform: translateX(-0.75px);
+    z-index: 3;
+  }
+  .motion-playhead::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -2.5px;
+    width: 6.5px;
+    height: 3px;
+    background: var(--rec);
+    border-radius: 0 0 1px 1px;
+  }
+  .motion-axis {
+    display: flex;
+    justify-content: space-between;
+    font: 10px/1 var(--font-mono);
+    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
+    margin-top: -4px;
+  }
+
+  #dock-preview {
+    position: fixed;
+    pointer-events: none;
+    z-index: 50;
+    display: none;
+    background: var(--drop-bg);
+    border: 1.5px dashed var(--drop-border);
+    transition: all 0.1s ease;
+  }
+  #dock-preview.visible { display: block; }
+
+  #hud-clean {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    display: none;
+    gap: 6px;
+    align-items: center;
+    background: rgba(27, 26, 24, 0.82);
+    color: var(--fg);
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+    z-index: 20;
+  }
+  body.light #hud-clean {
+    background: rgba(244, 244, 241, 0.86);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  }
+  body.clean #hud-clean { display: flex; }
+  #hud-rec-ind {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    padding: 0 6px;
+    font: 500 11px/1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .dot-rec {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--rec);
+    display: inline-block;
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.25; } }
+</style>
+</head>
+<body>
+<div id="app" data-dock="right">
+  <main id="viewer-pane">
+    <div id="stage">
+      <canvas id="sabbia"></canvas>
+      <div id="sabbia-svg"></div>
+    </div>
+  </main>
+
+  <div id="splitter" role="separator" title="Resize (double-click to reset)"></div>
+
+  <aside id="editor" aria-label="Editor">
+    <header class="editor-header" id="editor-drag-handle" title="Drag to dock">
+      <div class="brand">
+        <svg class="grip-icon" viewBox="0 0 10 12" fill="currentColor" aria-hidden="true">
+          <circle cx="2.5" cy="2" r="1"/><circle cx="7.5" cy="2" r="1"/>
+          <circle cx="2.5" cy="6" r="1"/><circle cx="7.5" cy="6" r="1"/>
+          <circle cx="2.5" cy="10" r="1"/><circle cx="7.5" cy="10" r="1"/>
+        </svg>
+        <span class="brand-title">Abstand</span>
+      </div>
+      <div class="dock-controls" role="group" aria-label="Dock position">
+        <button class="dock-btn" data-dock="left" title="Dock Left">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><rect x="1.5" y="2" width="4.5" height="12" fill="currentColor"/></svg>
+        </button>
+        <button class="dock-btn attivo" data-dock="right" title="Dock Right">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><rect x="10" y="2" width="4.5" height="12" fill="currentColor"/></svg>
+        </button>
+        <button class="dock-btn" data-dock="top" title="Dock Top">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><rect x="1.5" y="2" width="13" height="4.5" fill="currentColor"/></svg>
+        </button>
+        <button class="dock-btn" data-dock="bottom" title="Dock Bottom">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><rect x="1.5" y="9.5" width="13" height="4.5" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="editor-body">
+      <div class="editor-sections">
+        <details class="sec" open>
+          <summary>Profiles</summary>
+          <div class="sec-body">
+            <div class="grid-3" id="profili"></div>
+            <div class="stack" id="cursori"></div>
+          </div>
+        </details>
+
+        <details class="sec" open>
+          <summary>Camera</summary>
+          <div class="sec-body">
+            <div class="row-nowrap">
+              <div class="stepper">
+                <button id="zoom-out" title="Zoom out">−</button>
+                <span class="zoom-val" id="zoom-lbl">100%</span>
+                <button id="zoom-in" title="Zoom in">+</button>
+              </div>
+              <button id="zoom-50" title="Set zoom to 50%">50%</button>
+              <button id="zoom-reset" title="Reset view">1:1</button>
+              <span class="spacer"></span>
+              <button id="modo-svg" title="SVG preview"><span>SVG</span></button>
+            </div>
+            <div class="row-nowrap">
+              <div class="seg-group" role="group" aria-label="Aspect ratio">
+                <button class="ar-btn attivo" data-ar="1-1"><span>1:1</span></button>
+                <button class="ar-btn" data-ar="16-9"><span>16:9</span></button>
+                <button class="ar-btn" data-ar="9-16"><span>9:16</span></button>
+              </div>
+              <span class="spacer"></span>
+              <button id="btn-clean" title="Hide UI (H)">Hide UI <kbd>H</kbd></button>
+            </div>
+
+            <details class="sub-sec" open>
+              <summary>Zoom Keyframes</summary>
+              <div class="stack">
+                <div class="kf-row">
+                  <span class="kf-badge">A</span>
+                  <span class="num-field"><input type="number" id="zoom-a" min="35" max="4000" step="10" value="1000"><span class="unit">%</span></span>
+                  <button id="set-a" title="Save current view">Set</button>
+                  <button id="go-a" title="Jump to A">Go</button>
+                  <span class="kf-pan" id="pan-a-lbl">0.0, 0.0</span>
+                </div>
+                <div class="kf-row">
+                  <span class="kf-badge">B</span>
+                  <span class="num-field"><input type="number" id="zoom-b" min="35" max="4000" step="10" value="90"><span class="unit">%</span></span>
+                  <button id="set-b" title="Save current view">Set</button>
+                  <button id="go-b" title="Jump to B">Go</button>
+                  <span class="kf-pan" id="pan-b-lbl">0.0, 0.0</span>
+                </div>
+                <div class="kf-row">
+                  <span class="meta-lbl">Duration</span>
+                  <span class="num-field sm"><input type="number" id="cam-dur" min="0.2" max="60" step="0.5" value="5"><span class="unit">s</span></span>
+                  <select id="cam-ease" style="margin-left:auto; flex:1; min-width:96px">
+                    <option value="easeInOut" selected>Ease In-Out</option>
+                    <option value="easeOut">Ease Out</option>
+                    <option value="easeIn">Ease In</option>
+                    <option value="linear">Linear</option>
+                  </select>
+                </div>
+                <div class="grid-3">
+                  <button id="play-ab">
+                    <svg class="ic" viewBox="0 0 12 12" fill="currentColor"><path d="M3 2.2 9.5 6 3 9.8Z"/></svg>
+                    A → B
+                  </button>
+                  <button id="play-ba">
+                    <svg class="ic" viewBox="0 0 12 12" fill="currentColor"><path d="M9 2.2 2.5 6 9 9.8Z"/></svg>
+                    B → A
+                  </button>
+                  <button id="stop-cam">
+                    <svg class="ic" viewBox="0 0 12 12" fill="currentColor"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg>
+                    Stop
+                  </button>
+                </div>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details class="sec" open>
+          <summary>Motion</summary>
+          <div class="sec-body">
+            <div class="row-nowrap">
+              <button id="bake-btn">Precompile</button>
+              <span class="status-pill" id="bake-pill"><span class="status-dot"></span><span id="bake-status">Idle</span></span>
+            </div>
+            <div class="seg-group full" role="group" aria-label="Motion direction">
+              <button class="dir-btn attivo" data-dir="fwd"><span>Reset → Max</span></button>
+              <button class="dir-btn" data-dir="bwd"><span>Max → Reset</span></button>
+              <button class="dir-btn" data-dir="rev"><span>Reverse</span></button>
+            </div>
+            <div class="kf-row">
+              <span class="meta-lbl">Start</span>
+              <span class="num-field sm"><input type="number" id="motion-start" min="0" max="5" step="0.1" value="0.0"><span class="unit">s</span></span>
+              <span class="meta-lbl" style="margin-left:3px">End</span>
+              <span class="num-field sm"><input type="number" id="motion-end" min="0.2" max="5" step="0.1" value="5.0"><span class="unit">s</span></span>
+              <span class="kf-pan" id="motion-clip-lbl" title="From Camera duration">Clip 5.0s</span>
+            </div>
+            <div class="motion-track" id="motion-track" title="Drag window or click to scrub">
+              <div class="motion-seg" id="motion-seg">
+                <span class="m-handle m-handle-l" data-edge="start"></span>
+                <span class="motion-seg-lbl" id="motion-seg-lbl">0.0s – 5.0s</span>
+                <span class="m-handle m-handle-r" data-edge="end"></span>
+              </div>
+              <div class="motion-playhead" id="motion-playhead"></div>
+            </div>
+            <div class="motion-axis">
+              <span>0s</span>
+              <span id="motion-axis-span">5.0s motion</span>
+              <span id="motion-axis-end">5.0s</span>
+            </div>
+            <div class="stack">
+              <label class="slider-row"><span>Speed</span><input type="range" id="preset-speed" min="0.25" max="4" step="0.05" value="0.9"><output id="preset-speed-out">0.90×</output></label>
+              <label class="slider-row"><span>Timeline</span><input type="range" id="preset-scrub" min="0" max="1" step="0.001" value="0"><output id="preset-scrub-out">0.0s</output></label>
+            </div>
+            <div class="grid-3">
+              <button id="preset-play" title="Play motion">
+                <svg class="ic" viewBox="0 0 12 12" fill="currentColor"><path d="M3 2.2 9.5 6 3 9.8Z"/></svg>
+                Play
+              </button>
+              <button id="play-sync" class="primary" title="Play camera and motion (P)">
+                <svg class="ic" viewBox="0 0 12 12" fill="currentColor"><path d="M3 2.2 9.5 6 3 9.8Z"/></svg>
+                Sync <kbd>P</kbd>
+              </button>
+              <button id="preset-stop" title="Stop playback">
+                <svg class="ic" viewBox="0 0 12 12" fill="currentColor"><rect x="2.5" y="2.5" width="7" height="7" rx="1"/></svg>
+                Stop
+              </button>
+            </div>
+          </div>
+        </details>
+
+        <details class="sec" open>
+          <summary>Macro</summary>
+          <div class="sec-body">
+            <div class="row-nowrap">
+              <div class="seg-group" style="flex:1; display:grid; grid-auto-flow:column; grid-auto-columns:1fr" role="group" aria-label="Macro mode">
+                <button class="macro-btn attivo" data-mode="auto"><span>Auto</span></button>
+                <button class="macro-btn" data-mode="on"><span>On</span></button>
+                <button class="macro-btn" data-mode="off"><span>Off</span></button>
+              </div>
+              <span class="mono-val" id="macro-mix-lbl" style="min-width:34px; text-align:right">0%</span>
+            </div>
+            <div class="grid-3">
+              <button id="forma" title="Particle shape">Squares</button>
+              <button id="polvere" title="Toggle dust">Dust: On</button>
+              <button id="tono" title="Toggle theme">Dark</button>
+            </div>
+            <details class="sub-sec" open>
+              <summary>Shaders</summary>
+              <div class="stack" id="macro-cursori"></div>
+            </details>
+          </div>
+        </details>
+
+        <details class="sec" open>
+          <summary>Export</summary>
+          <div class="sec-body">
+            <div class="grid-2">
+              <button id="freeze" title="Freeze particles (Space)">
+                <svg class="ic" id="freeze-ic" viewBox="0 0 12 12" fill="currentColor"><rect x="2.5" y="2" width="2.4" height="8" rx="0.6"/><rect x="7.1" y="2" width="2.4" height="8" rx="0.6"/></svg>
+                <span id="freeze-txt">Freeze</span> <kbd>Space</kbd>
+              </button>
+              <button id="rec" title="Record clip (R)">
+                <span class="rec-dot"></span>
+                <span id="rec-txt">REC</span> <kbd>R</kbd>
+              </button>
+            </div>
+            <div class="grid-3">
+              <button id="svg">SVG</button>
+              <button id="png">PNG 4K</button>
+              <button id="jpg">JPG 4K</button>
+            </div>
+            <div class="grid-2">
+              <button id="sim">Simulate sensors</button>
+              <button id="live">muting.py</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <footer class="editor-footer" id="stato"></footer>
+  </aside>
+</div>
+
+<div id="dock-preview" aria-hidden="true"></div>
+
+<div id="hud-clean">
+  <span id="hud-rec-ind"><span class="dot-rec"></span><span id="hud-rec-time">00:00</span></span>
+  <button id="hud-sync-btn" class="primary" title="Play camera and motion (P)">
+    <svg class="ic" viewBox="0 0 12 12" fill="currentColor"><path d="M3 2.2 9.5 6 3 9.8Z"/></svg>
+    Sync <kbd>P</kbd>
+  </button>
+  <button id="hud-freeze-btn">
+    <svg class="ic" viewBox="0 0 12 12" fill="currentColor"><rect x="2.5" y="2" width="2.4" height="8" rx="0.6"/><rect x="7.1" y="2" width="2.4" height="8" rx="0.6"/></svg>
+    <span id="hud-freeze-txt">Freeze</span>
+  </button>
+  <button id="hud-rec-btn">
+    <span class="rec-dot"></span>
+    <span id="hud-rec-txt">REC</span> <kbd>R</kbd>
+  </button>
+  <button id="hud-show-ui">Show UI <kbd>H</kbd></button>
+</div>
+
+<script src="abstandavid.js"></script>
+<script>
+  var app = document.getElementById('app')
+  var viewerPane = document.getElementById('viewer-pane')
+  var editor = document.getElementById('editor')
+  var splitter = document.getElementById('splitter')
+  var dragHandle = document.getElementById('editor-drag-handle')
+  var dockPreview = document.getElementById('dock-preview')
+  var stage = document.getElementById('stage')
+  var canvas = document.getElementById('sabbia')
+  var svgBox = document.getElementById('sabbia-svg')
+  var zoomLbl = document.getElementById('zoom-lbl')
+  var macroMixLbl = document.getElementById('macro-mix-lbl')
+  var stato = document.getElementById('stato')
+  var svgMode = false, svgEl = null, dustOn = true, circleOn = false, currentAR = '1-1'
+
+  function syncSliderFill(el) {
+    if (!el) return
+    el.style.setProperty('--attr-min', el.min !== '' ? el.min : '0')
+    el.style.setProperty('--attr-max', el.max !== '' ? el.max : '1')
+    el.style.setProperty('--control-value', el.value)
+  }
+
+  var MIN_SIDE_W = 304, DEFAULT_SIDE_W = 332
+  var MIN_BAR_H = 128, DEFAULT_BAR_H = 248
+  var MIN_VIEWER_W = 280, MIN_VIEWER_H = 220
+
+  function loadPref(key, fallback) {
+    try { var v = localStorage.getItem(key); return v != null ? v : fallback } catch (_) { return fallback }
+  }
+  function savePref(key, val) {
+    try { localStorage.setItem(key, String(val)) } catch (_) {}
+  }
+
+  var dockPos = loadPref('abstand_dock', 'right')
+  if (dockPos !== 'left' && dockPos !== 'right' && dockPos !== 'top' && dockPos !== 'bottom') dockPos = 'right'
+  var sideWidth = +loadPref('abstand_side_w', DEFAULT_SIDE_W) || DEFAULT_SIDE_W
+  var barHeight = +loadPref('abstand_bar_h', DEFAULT_BAR_H) || DEFAULT_BAR_H
+
+  function clampSideW(w) {
+    var maxW = Math.max(MIN_SIDE_W, Math.min(760, window.innerWidth - MIN_VIEWER_W))
+    return Math.max(MIN_SIDE_W, Math.min(maxW, Math.round(w)))
+  }
+  function clampBarH(h) {
+    var maxH = Math.max(MIN_BAR_H, Math.min(560, window.innerHeight - MIN_VIEWER_H))
+    return Math.max(MIN_BAR_H, Math.min(maxH, Math.round(h)))
+  }
+
+  var dockBtns = document.querySelectorAll('.dock-btn')
+  function applyDockLayout() {
+    app.setAttribute('data-dock', dockPos)
+    var horiz = dockPos === 'top' || dockPos === 'bottom'
+    if (horiz) {
+      barHeight = clampBarH(barHeight)
+      editor.style.width = ''
+      editor.style.height = barHeight + 'px'
+    } else {
+      sideWidth = clampSideW(sideWidth)
+      editor.style.height = ''
+      editor.style.width = sideWidth + 'px'
+    }
+    dockBtns.forEach(function (b) { b.classList.toggle('attivo', b.getAttribute('data-dock') === dockPos) })
+    savePref('abstand_dock', dockPos)
+    savePref('abstand_side_w', sideWidth)
+    savePref('abstand_bar_h', barHeight)
+    fitStage()
+  }
+
+  function fitStage() {
+    var clean = document.body.classList.contains('clean')
+    var pad = clean ? 0 : 28
+    var availW = Math.max(100, viewerPane.clientWidth - pad * 2)
+    var availH = Math.max(100, viewerPane.clientHeight - pad * 2)
+    var ratio = currentAR === '16-9' ? (16 / 9) : currentAR === '9-16' ? (9 / 16) : 1
+    var w = availW, h = availW / ratio
+    if (h > availH) { h = availH; w = availH * ratio }
+    stage.style.width = Math.max(80, Math.floor(w)) + 'px'
+    stage.style.height = Math.max(80, Math.floor(h)) + 'px'
+    if (svgMode && typeof sand !== 'undefined') updateSvgViewBox(sand.getView())
+    if (typeof syncMotionUI === 'function' && typeof motTrack !== 'undefined') syncMotionUI(true)
+  }
+
+  dockBtns.forEach(function (btn) {
+    btn.onclick = function () {
+      dockPos = btn.getAttribute('data-dock')
+      applyDockLayout()
+    }
+  })
+
+  ;(function () {
+    var active = false, pid = -1, startX = 0, startY = 0, startSize = 0
+    splitter.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return
+      e.preventDefault()
+      active = true; pid = e.pointerId
+      startX = e.clientX; startY = e.clientY
+      startSize = (dockPos === 'top' || dockPos === 'bottom') ? editor.offsetHeight : editor.offsetWidth
+      splitter.classList.add('dragging')
+      try { splitter.setPointerCapture(pid) } catch (_) {}
+    })
+    splitter.addEventListener('pointermove', function (e) {
+      if (!active || e.pointerId !== pid) return
+      var dx = e.clientX - startX, dy = e.clientY - startY
+      if (dockPos === 'right') {
+        sideWidth = clampSideW(startSize - dx)
+        editor.style.width = sideWidth + 'px'
+      } else if (dockPos === 'left') {
+        sideWidth = clampSideW(startSize + dx)
+        editor.style.width = sideWidth + 'px'
+      } else if (dockPos === 'bottom') {
+        barHeight = clampBarH(startSize - dy)
+        editor.style.height = barHeight + 'px'
+      } else if (dockPos === 'top') {
+        barHeight = clampBarH(startSize + dy)
+        editor.style.height = barHeight + 'px'
+      }
+      fitStage()
+    })
+    var endResize = function (e) {
+      if (!active || e.pointerId !== pid) return
+      active = false
+      splitter.classList.remove('dragging')
+      try { splitter.releasePointerCapture(pid) } catch (_) {}
+      pid = -1
+      savePref('abstand_side_w', sideWidth)
+      savePref('abstand_bar_h', barHeight)
+    }
+    splitter.addEventListener('pointerup', endResize)
+    splitter.addEventListener('pointercancel', endResize)
+    splitter.addEventListener('dblclick', function () {
+      if (dockPos === 'top' || dockPos === 'bottom') barHeight = DEFAULT_BAR_H
+      else sideWidth = DEFAULT_SIDE_W
+      applyDockLayout()
+    })
+  })()
+
+  ;(function () {
+    var dragging = false, moved = false, pid = -1, sx = 0, sy = 0, candidate = null
+    function pickEdge(x, y) {
+      var nx = x / Math.max(1, window.innerWidth)
+      var ny = y / Math.max(1, window.innerHeight)
+      var dL = nx, dR = 1 - nx, dT = ny, dB = 1 - ny
+      var m = Math.min(dL, dR, dT, dB)
+      if (m === dL) return 'left'
+      if (m === dR) return 'right'
+      if (m === dT) return 'top'
+      return 'bottom'
+    }
+    function showPreview(edge) {
+      dockPreview.classList.add('visible')
+      var sw = clampSideW(sideWidth), bh = clampBarH(barHeight)
+      if (edge === 'left') {
+        dockPreview.style.left = '0'; dockPreview.style.right = 'auto'; dockPreview.style.top = '0'; dockPreview.style.bottom = '0'
+        dockPreview.style.width = sw + 'px'; dockPreview.style.height = 'auto'
+      } else if (edge === 'right') {
+        dockPreview.style.left = 'auto'; dockPreview.style.right = '0'; dockPreview.style.top = '0'; dockPreview.style.bottom = '0'
+        dockPreview.style.width = sw + 'px'; dockPreview.style.height = 'auto'
+      } else if (edge === 'top') {
+        dockPreview.style.left = '0'; dockPreview.style.right = '0'; dockPreview.style.top = '0'; dockPreview.style.bottom = 'auto'
+        dockPreview.style.width = 'auto'; dockPreview.style.height = bh + 'px'
+      } else {
+        dockPreview.style.left = '0'; dockPreview.style.right = '0'; dockPreview.style.top = 'auto'; dockPreview.style.bottom = '0'
+        dockPreview.style.width = 'auto'; dockPreview.style.height = bh + 'px'
+      }
+    }
+    dragHandle.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || e.target.closest('button')) return
+      dragging = true; moved = false; pid = e.pointerId
+      sx = e.clientX; sy = e.clientY; candidate = null
+      try { dragHandle.setPointerCapture(pid) } catch (_) {}
+    })
+    dragHandle.addEventListener('pointermove', function (e) {
+      if (!dragging || e.pointerId !== pid) return
+      if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 26) return
+      moved = true
+      candidate = pickEdge(e.clientX, e.clientY)
+      showPreview(candidate)
+    })
+    var endDockDrag = function (e) {
+      if (!dragging || e.pointerId !== pid) return
+      dragging = false
+      try { dragHandle.releasePointerCapture(pid) } catch (_) {}
+      pid = -1
+      dockPreview.classList.remove('visible')
+      if (moved && candidate && candidate !== dockPos) {
+        dockPos = candidate
+        applyDockLayout()
+      }
+      moved = false; candidate = null
+    }
+    dragHandle.addEventListener('pointerup', endDockDrag)
+    dragHandle.addEventListener('pointercancel', endDockDrag)
+  })()
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(fitStage).observe(viewerPane)
+  }
+  window.addEventListener('resize', applyDockLayout)
+  applyDockLayout()
+
+  function updateSvgViewBox(v) {
+    if (!svgEl) return
+    var S = 1000, Rp = 400, vw = S / v.zoom
+    var x = S / 2 + v.panX * Rp - vw / 2
+    var y = S / 2 + v.panY * Rp - vw / 2
+    svgEl.setAttribute('viewBox', x.toFixed(2) + ' ' + y.toFixed(2) + ' ' + vw.toFixed(2) + ' ' + vw.toFixed(2))
+    svgBox.style.cursor = v.zoom > 1.01 ? 'grab' : 'zoom-in'
+  }
+
+  var sand = AbstandSand.mount(canvas, {
+    tone: 'dark',
+    values: AbstandSand.PROFILES.absolute,
+    interactive: true,
+    smoothCamera: true,
+    fillOutside: true,
+    macroMode: 'auto',
+    onViewChange: function (v) {
+      zoomLbl.textContent = Math.round(v.zoom * 100) + '%'
+      macroMixLbl.textContent = Math.round((v.macroMix || 0) * 100) + '%'
+      if (svgMode) updateSvgViewBox(v)
+    }
+  })
+
+  function infoBase() {
+    var fz = sand.isFrozen() ? ' · FROZEN' : ''
+    var ps = sand.getPresetState().active ? ' · MOTION' : ''
+    return (svgMode ? 'SVG' : sand.getRenderer().toUpperCase()) + fz + ps +
+      ' · Space freeze · P sync · H UI · R REC'
+  }
+  stato.textContent = infoBase()
+
+  function renderInlineSVG() {
+    svgBox.innerHTML = sand.toSVG({ size: 1000, dust: dustOn, inline: true, cropToView: true, clipId: 'live-plate-clip' })
+    svgEl = svgBox.querySelector('svg')
+    updateSvgViewBox(sand.getView())
+  }
+
+  var chiavi = AbstandSand.SLICES.concat(['skin']), cursori = {}, profileBtns = {}
+  function setActiveProfileBtn(name) {
+    for (var p in profileBtns) profileBtns[p].classList.toggle('attivo', p === name)
+  }
+  chiavi.forEach(function (k) {
+    var l = document.createElement('label')
+    l.className = 'slider-row'
+    l.innerHTML = '<span>' + k + '</span><input type="range" min="0" max="1" step="0.01"><output></output>'
+    var r = l.querySelector('input'), o = l.querySelector('output')
+    r.oninput = function () {
+      o.textContent = (+r.value).toFixed(2)
+      syncSliderFill(r)
+      setActiveProfileBtn(null)
+      var v = {}; v[k] = +r.value
+      fermaSim()
+      if (svgMode) { sand.jump(v); renderInlineSVG() } else { sand.set(v) }
+      if (!recHandle) stato.textContent = infoBase()
+    }
+    cursori[k] = { r: r, o: o }
+    document.getElementById('cursori').appendChild(l)
+  })
+  function mostra(v) {
+    for (var k in v) if (cursori[k]) {
+      cursori[k].r.value = v[k]
+      cursori[k].o.textContent = v[k].toFixed(2)
+      syncSliderFill(cursori[k].r)
+    }
+  }
+  mostra(AbstandSand.PROFILES.absolute)
+
+  Object.keys(AbstandSand.PROFILES).forEach(function (p) {
+    var b = document.createElement('button')
+    b.innerHTML = '<span>' + p + '</span>'
+    if (p === 'absolute') b.classList.add('attivo')
+    b.onclick = function () {
+      fermaSim()
+      setActiveProfileBtn(p)
+      if (svgMode) { sand.jump(AbstandSand.PROFILES[p]); renderInlineSVG() }
+      else { sand.set(AbstandSand.PROFILES[p]) }
+      mostra(AbstandSand.PROFILES[p])
+      if (!recHandle) stato.textContent = infoBase()
+    }
+    profileBtns[p] = b
+    document.getElementById('profili').appendChild(b)
+  })
+
+  var kfA = { zoom: 10, panX: 0, panY: 0 }
+  var kfB = { zoom: 0.9, panX: 0, panY: 0 }
+  var inZoomA = document.getElementById('zoom-a')
+  var inZoomB = document.getElementById('zoom-b')
+  var lblPanA = document.getElementById('pan-a-lbl')
+  var lblPanB = document.getElementById('pan-b-lbl')
+  var inCamDur = document.getElementById('cam-dur')
+  var selCamEase = document.getElementById('cam-ease')
+
+  function syncKfLabels() {
+    lblPanA.textContent = kfA.panX.toFixed(1) + ', ' + kfA.panY.toFixed(1)
+    lblPanB.textContent = kfB.panX.toFixed(1) + ', ' + kfB.panY.toFixed(1)
+  }
+  inZoomA.oninput = function () { kfA.zoom = Math.max(0.35, Math.min(40, (+inZoomA.value || 100) / 100)) }
+  inZoomB.oninput = function () { kfB.zoom = Math.max(0.35, Math.min(40, (+inZoomB.value || 100) / 100)) }
+  document.getElementById('set-a').onclick = function () {
+    var v = sand.getView()
+    kfA = { zoom: v.zoom, panX: v.panX, panY: v.panY }
+    inZoomA.value = Math.round(v.zoom * 100)
+    syncKfLabels()
+  }
+  document.getElementById('set-b').onclick = function () {
+    var v = sand.getView()
+    kfB = { zoom: v.zoom, panX: v.panX, panY: v.panY }
+    inZoomB.value = Math.round(v.zoom * 100)
+    syncKfLabels()
+  }
+  document.getElementById('go-a').onclick = function () {
+    kfA.zoom = Math.max(0.35, Math.min(40, (+inZoomA.value || 100) / 100))
+    sand.setView({ zoom: kfA.zoom, panX: kfA.panX, panY: kfA.panY, immediate: true })
+  }
+  document.getElementById('go-b').onclick = function () {
+    kfB.zoom = Math.max(0.35, Math.min(40, (+inZoomB.value || 100) / 100))
+    sand.setView({ zoom: kfB.zoom, panX: kfB.panX, panY: kfB.panY, immediate: true })
+  }
+  function runCameraAnim(reverse) {
+    if (svgMode) btnModoSvg.click()
+    kfA.zoom = Math.max(0.35, Math.min(40, (+inZoomA.value || 100) / 100))
+    kfB.zoom = Math.max(0.35, Math.min(40, (+inZoomB.value || 100) / 100))
+    var dur = Math.max(0.2, Math.min(60, +inCamDur.value || 5))
+    sand.animateView({
+      from: reverse ? kfB : kfA,
+      to: reverse ? kfA : kfB,
+      duration: dur,
+      easing: selCamEase.value,
+    })
+  }
+  document.getElementById('play-ab').onclick = function () { runCameraAnim(false) }
+  document.getElementById('play-ba').onclick = function () { runCameraAnim(true) }
+  document.getElementById('stop-cam').onclick = function () { sand.stopViewAnimation() }
+
+  var BASE_BAKE_DUR = 4.5, MIN_WIN = 0.2
+  var presetDir = 'fwd', baking = false
+  var clipDur = Math.max(0.2, Math.min(60, +inCamDur.value || 5))
+  var motionStart = 0, motionEnd = clipDur, clipTime = 0
+
+  var bakeBtn = document.getElementById('bake-btn')
+  var bakePill = document.getElementById('bake-pill')
+  var bakeStatus = document.getElementById('bake-status')
+  var inMotStart = document.getElementById('motion-start')
+  var inMotEnd = document.getElementById('motion-end')
+  var lblMotClip = document.getElementById('motion-clip-lbl')
+  var motTrack = document.getElementById('motion-track')
+  var motSeg = document.getElementById('motion-seg')
+  var motSegLbl = document.getElementById('motion-seg-lbl')
+  var motPlayhead = document.getElementById('motion-playhead')
+  var motAxisSpan = document.getElementById('motion-axis-span')
+  var motAxisEnd = document.getElementById('motion-axis-end')
+  var scrubIn = document.getElementById('preset-scrub')
+  var scrubOut = document.getElementById('preset-scrub-out')
+  var speedIn = document.getElementById('preset-speed')
+  var speedOut = document.getElementById('preset-speed-out')
+
+  function readClipDur() { return Math.max(0.2, Math.min(60, +inCamDur.value || 5)) }
+  function fmtSec(s) { return (Math.round(s * 100) / 100).toFixed(1) }
+
+  function syncPlayheadUI() {
+    var frac = clipDur > 0 ? Math.max(0, Math.min(1, clipTime / clipDur)) : 0
+    motPlayhead.style.left = (frac * 100).toFixed(3) + '%'
+    scrubIn.value = frac
+    syncSliderFill(scrubIn)
+    scrubOut.textContent = clipTime.toFixed(1) + 's'
+  }
+
+  function syncMotionUI(skipFocusedInputs) {
+    motionEnd = Math.max(MIN_WIN, Math.min(clipDur, motionEnd))
+    motionStart = Math.max(0, Math.min(motionEnd - MIN_WIN, motionStart))
+    clipTime = Math.max(0, Math.min(clipDur, clipTime))
+
+    var span = Math.max(MIN_WIN, motionEnd - motionStart)
+    var effSpeed = BASE_BAKE_DUR / span
+    inMotStart.max = Math.max(0, clipDur - MIN_WIN).toFixed(2)
+    inMotEnd.max = clipDur.toFixed(2)
+    inMotEnd.min = MIN_WIN.toFixed(2)
+    if (!skipFocusedInputs || document.activeElement !== inMotStart) inMotStart.value = fmtSec(motionStart)
+    if (!skipFocusedInputs || document.activeElement !== inMotEnd) inMotEnd.value = fmtSec(motionEnd)
+
+    lblMotClip.textContent = 'Clip ' + fmtSec(clipDur) + 's'
+    motAxisEnd.textContent = fmtSec(clipDur) + 's'
+    motAxisSpan.textContent = fmtSec(span) + 's motion'
+
+    var leftPct = (motionStart / clipDur) * 100
+    var widthPct = (span / clipDur) * 100
+    motSeg.style.left = leftPct.toFixed(3) + '%'
+    motSeg.style.width = widthPct.toFixed(3) + '%'
+    var segPx = motTrack.clientWidth ? (motTrack.clientWidth * widthPct) / 100 : (widthPct * 2.8)
+    motSegLbl.textContent = segPx >= 88
+      ? (fmtSec(motionStart) + 's – ' + fmtSec(motionEnd) + 's')
+      : (segPx >= 54 ? (fmtSec(span) + 's') : '')
+
+    speedIn.value = Math.max(+speedIn.min, Math.min(+speedIn.max, effSpeed))
+    syncSliderFill(speedIn)
+    speedOut.textContent = effSpeed.toFixed(2) + '×'
+    syncPlayheadUI()
+  }
+
+  function onClipDurChanged() {
+    var prevClip = clipDur
+    var wasAtEnd = Math.abs(motionEnd - prevClip) < 0.08
+    clipDur = readClipDur()
+    if (wasAtEnd) motionEnd = clipDur
+    if (motionEnd > clipDur) motionEnd = clipDur
+    if (motionStart > motionEnd - MIN_WIN) motionStart = Math.max(0, motionEnd - MIN_WIN)
+    syncMotionUI(false)
+  }
+  inCamDur.addEventListener('input', onClipDurChanged)
+  inCamDur.addEventListener('change', onClipDurChanged)
+
+  inMotStart.oninput = function () {
+    var v = +inMotStart.value
+    if (!isFinite(v)) return
+    motionStart = Math.max(0, Math.min(clipDur - MIN_WIN, v))
+    if (motionEnd < motionStart + MIN_WIN) motionEnd = Math.min(clipDur, motionStart + MIN_WIN)
+    syncMotionUI(true)
+  }
+  inMotStart.onchange = function () { syncMotionUI(false) }
+
+  inMotEnd.oninput = function () {
+    var v = +inMotEnd.value
+    if (!isFinite(v)) return
+    motionEnd = Math.max(MIN_WIN, Math.min(clipDur, v))
+    if (motionStart > motionEnd - MIN_WIN) motionStart = Math.max(0, motionEnd - MIN_WIN)
+    syncMotionUI(true)
+  }
+  inMotEnd.onchange = function () { syncMotionUI(false) }
+
+  ;(function () {
+    var mode = null, pid = -1, startX = 0, initS = 0, initE = 0
+    function secFromEvent(e) {
+      var r = motTrack.getBoundingClientRect()
+      if (!r.width) return 0
+      return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * clipDur
+    }
+    function snap(v) { return Math.round(v * 20) / 20 }
+    motTrack.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return
+      e.preventDefault()
+      pid = e.pointerId; startX = e.clientX; initS = motionStart; initE = motionEnd
+      var edge = e.target && e.target.getAttribute && e.target.getAttribute('data-edge')
+      if (edge === 'start' || edge === 'end') {
+        mode = edge
+      } else if (e.target === motSeg || e.target === motSegLbl) {
+        mode = 'move'
+      } else {
+        mode = 'scrub'
+        clipTime = secFromEvent(e)
+        syncPlayheadUI()
+        scrubAtClipTime(clipTime)
+      }
+      try { motTrack.setPointerCapture(pid) } catch (_) {}
+    })
+    motTrack.addEventListener('pointermove', function (e) {
+      if (!mode || e.pointerId !== pid) return
+      var r = motTrack.getBoundingClientRect()
+      if (!r.width) return
+      var dSec = ((e.clientX - startX) / r.width) * clipDur
+      if (mode === 'start') {
+        motionStart = snap(Math.max(0, Math.min(initE - MIN_WIN, initS + dSec)))
+        syncMotionUI(false)
+      } else if (mode === 'end') {
+        motionEnd = snap(Math.max(initS + MIN_WIN, Math.min(clipDur, initE + dSec)))
+        syncMotionUI(false)
+      } else if (mode === 'move') {
+        var span = initE - initS
+        var ns = Math.max(0, Math.min(clipDur - span, snap(initS + dSec)))
+        motionStart = ns
+        motionEnd = ns + span
+        syncMotionUI(false)
+      } else if (mode === 'scrub') {
+        clipTime = secFromEvent(e)
+        syncPlayheadUI()
+        scrubAtClipTime(clipTime)
+      }
+    })
+    var endTrack = function (e) {
+      if (!mode || e.pointerId !== pid) return
+      var wasScrub = mode === 'scrub'
+      mode = null
+      try { motTrack.releasePointerCapture(pid) } catch (_) {}
+      pid = -1
+      if (wasScrub && sand.isPresetReady() && !sand.isFrozen()) {
+        sand.stopPreset(true)
+        if (!recHandle) stato.textContent = infoBase()
+      }
+    }
+    motTrack.addEventListener('pointerup', endTrack)
+    motTrack.addEventListener('pointercancel', endTrack)
+  })()
+
+  var dirBtns = document.querySelectorAll('.dir-btn')
+  dirBtns.forEach(function (btn) {
+    btn.onclick = function () {
+      presetDir = btn.getAttribute('data-dir')
+      dirBtns.forEach(function (b) { b.classList.toggle('attivo', b === btn) })
+    }
+  })
+
+  function ensureBaked() {
+    if (sand.isPresetReady()) return Promise.resolve(true)
+    if (baking) return Promise.resolve(false)
+    baking = true
+    bakeBtn.disabled = true
+    bakePill.classList.remove('ready')
+    bakePill.classList.add('busy')
+    bakeStatus.textContent = 'Compiling 0%'
+    return sand.bakePreset({
+      duration: BASE_BAKE_DUR,
+      kfFps: 28,
+      onProgress: function (p) { bakeStatus.textContent = 'Compiling ' + Math.round(p * 100) + '%' }
+    }).then(function (ok) {
+      baking = false
+      bakeBtn.disabled = false
+      bakePill.classList.remove('busy')
+      bakePill.classList.toggle('ready', !!ok)
+      bakeStatus.textContent = ok ? 'Ready' : 'Error'
+      return !!ok
+    })
+  }
+  bakeBtn.onclick = function () { ensureBaked() }
+
+  speedIn.oninput = function () {
+    var sp = Math.max(0.25, +speedIn.value)
+    var desiredSpan = Math.min(clipDur, Math.max(MIN_WIN, BASE_BAKE_DUR / sp))
+    motionEnd = motionStart + desiredSpan
+    if (motionEnd > clipDur) {
+      motionEnd = clipDur
+      motionStart = Math.max(0, clipDur - desiredSpan)
+    }
+    syncMotionUI(false)
+  }
+
+  function scrubAtClipTime(tSec) {
+    if (!sand.isPresetReady()) return
+    if (svgMode) btnModoSvg.click()
+    var span = Math.max(MIN_WIN, motionEnd - motionStart)
+    var p = tSec <= motionStart ? 0 : tSec >= motionEnd ? 1 : (tSec - motionStart) / span
+    sand.scrubPreset(p, presetDir)
+    setActiveProfileBtn(null)
+    mostra(sand.get())
+    if (!recHandle) stato.textContent = infoBase()
+  }
+
+  scrubIn.oninput = function () {
+    clipTime = (+scrubIn.value) * clipDur
+    syncPlayheadUI()
+    scrubAtClipTime(clipTime)
+  }
+  scrubIn.onchange = function () {
+    if (!sand.isPresetReady() || sand.isFrozen()) return
+    sand.stopPreset(true)
+    if (!recHandle) stato.textContent = infoBase()
+  }
+
+  function startBakedPreset(alsoSyncCam) {
+    if (svgMode) btnModoSvg.click()
+    fermaSim()
+    clipDur = readClipDur()
+    syncMotionUI(false)
+    return ensureBaked().then(function (ok) {
+      if (!ok) return
+      if (sand.isFrozen()) toggleFreeze()
+      if (alsoSyncCam) runCameraAnim(false)
+      clipTime = 0
+      syncPlayheadUI()
+      setActiveProfileBtn(null)
+      sand.playPreset({
+        dir: presetDir,
+        clipDuration: clipDur,
+        startSec: motionStart,
+        endSec: motionEnd,
+        elapsed: 0,
+        onUpdate: function (p, playing, el) {
+          clipTime = el != null ? el : (p * clipDur)
+          syncPlayheadUI()
+          mostra(sand.get())
+        },
+        onDone: function () {
+          clipTime = clipDur
+          syncPlayheadUI()
+          if (!recHandle) stato.textContent = infoBase()
+        }
+      })
+      if (!recHandle) stato.textContent = infoBase()
+    })
+  }
+  document.getElementById('preset-play').onclick = function () { startBakedPreset(false) }
+  document.getElementById('play-sync').onclick = function () { startBakedPreset(true) }
+  document.getElementById('hud-sync-btn').onclick = function () { startBakedPreset(true) }
+  document.getElementById('preset-stop').onclick = function () {
+    sand.stopViewAnimation()
+    sand.stopPreset(true)
+    if (!recHandle) stato.textContent = infoBase()
+  }
+
+  syncMotionUI(false)
+
+  var macroDefs = [
+    ['irregularity', 'Irregularity'],
+    ['softness', 'Softness'],
+    ['motionBlur', 'Motion blur'],
+    ['trails', 'Trails'],
+    ['bloom', 'Bloom'],
+    ['dof', 'DoF'],
+    ['texture', 'Grain'],
+    ['fishbowl', 'Fishbowl'],
+    ['alive', 'Alive'],
+  ]
+  var macroInit = sand.getMacro()
+  macroDefs.forEach(function (def) {
+    var key = def[0], name = def[1]
+    var l = document.createElement('label')
+    l.className = 'slider-row'
+    l.innerHTML = '<span>' + name + '</span><input type="range" min="0" max="1" step="0.01"><output></output>'
+    var r = l.querySelector('input'), o = l.querySelector('output')
+    r.value = macroInit[key]
+    o.textContent = (+r.value).toFixed(2)
+    syncSliderFill(r)
+    r.oninput = function () {
+      o.textContent = (+r.value).toFixed(2)
+      syncSliderFill(r)
+      var patch = {}; patch[key] = +r.value
+      sand.setMacro(patch)
+    }
+    document.getElementById('macro-cursori').appendChild(l)
+  })
+
+  var macroBtns = document.querySelectorAll('.macro-btn')
+  macroBtns.forEach(function (btn) {
+    btn.onclick = function () {
+      var mode = btn.getAttribute('data-mode')
+      sand.setMacroMode(mode)
+      macroBtns.forEach(function (b) { b.classList.toggle('attivo', b === btn) })
+      macroMixLbl.textContent = Math.round(sand.getView().macroMix * 100) + '%'
+    }
+  })
+
+  var arBtns = document.querySelectorAll('.ar-btn')
+  arBtns.forEach(function (btn) {
+    btn.onclick = function () {
+      currentAR = btn.getAttribute('data-ar')
+      arBtns.forEach(function (b) { b.classList.toggle('attivo', b === btn) })
+      fitStage()
+    }
+  })
+  function toggleCleanUI() {
+    document.body.classList.toggle('clean')
+    fitStage()
+  }
+  document.getElementById('btn-clean').onclick = toggleCleanUI
+  document.getElementById('hud-show-ui').onclick = toggleCleanUI
+
+  document.getElementById('zoom-in').onclick = function () {
+    var v = sand.getView(); sand.setView({ zoom: (v.targetZoom || v.zoom) * 1.55 })
+  }
+  document.getElementById('zoom-out').onclick = function () {
+    var v = sand.getView(); sand.setView({ zoom: (v.targetZoom || v.zoom) / 1.55 })
+  }
+  document.getElementById('zoom-50').onclick = function () {
+    sand.setView({ zoom: 0.5, panX: 0, panY: 0 })
+  }
+  document.getElementById('zoom-reset').onclick = function () { sand.resetView() }
+
+  var btnModoSvg = document.getElementById('modo-svg')
+  btnModoSvg.onclick = function () {
+    svgMode = !svgMode
+    btnModoSvg.classList.toggle('attivo', svgMode)
+    btnModoSvg.querySelector('span').textContent = svgMode ? 'WebGL' : 'SVG'
+    if (svgMode) {
+      fermaSim()
+      if (recHandle) toggleRec()
+      sand.pause()
+      canvas.style.display = 'none'
+      svgBox.style.display = 'block'
+      renderInlineSVG()
+    } else {
+      svgBox.style.display = 'none'
+      svgBox.innerHTML = ''; svgEl = null
+      canvas.style.display = 'block'
+      sand.resume()
+    }
+    stato.textContent = infoBase()
+  }
+
+  ;(function () {
+    var drag = false, pid = -1, lx = 0, ly = 0
+    svgBox.addEventListener('wheel', function (e) {
+      e.preventDefault()
+      var r = svgBox.getBoundingClientRect()
+      if (!r.width || !r.height) return
+      var v = sand.getView()
+      var mx = (e.clientX - r.left) / r.width, my = (e.clientY - r.top) / r.height
+      var wx = v.panX + (mx * 2 - 1) / (0.8 * v.zoom), wy = v.panY + (my * 2 - 1) / (0.8 * v.zoom)
+      var nz = Math.max(0.35, Math.min(40, v.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022))))
+      sand.setView({ zoom: nz, panX: wx - (mx * 2 - 1) / (0.8 * nz), panY: wy - (my * 2 - 1) / (0.8 * nz), immediate: true })
+    }, { passive: false })
+    svgBox.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || sand.getView().zoom <= 1.01) return
+      drag = true; pid = e.pointerId; lx = e.clientX; ly = e.clientY
+      try { svgBox.setPointerCapture(pid) } catch (_) {}
+      svgBox.style.cursor = 'grabbing'
+    })
+    svgBox.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== pid) return
+      var r = svgBox.getBoundingClientRect(), v = sand.getView()
+      var dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY
+      var k = Math.min(r.width, r.height) * 0.4 * v.zoom
+      sand.setView({ panX: v.panX - dx / k, panY: v.panY - dy / k, immediate: true })
+    })
+    var endDrag = function (e) {
+      if (!drag || e.pointerId !== pid) return
+      drag = false; try { svgBox.releasePointerCapture(pid) } catch (_) {}
+      pid = -1; svgBox.style.cursor = sand.getView().zoom > 1.01 ? 'grab' : 'zoom-in'
+    }
+    svgBox.addEventListener('pointerup', endDrag)
+    svgBox.addEventListener('pointercancel', endDrag)
+    svgBox.addEventListener('dblclick', function () { sand.resetView(true) })
+  })()
+
+  document.getElementById('forma').onclick = function () {
+    circleOn = !circleOn
+    sand.setShape(circleOn ? 'circle' : 'square')
+    this.textContent = circleOn ? 'Circles' : 'Squares'
+    if (svgMode) renderInlineSVG()
+  }
+  document.getElementById('polvere').onclick = function () {
+    dustOn = !dustOn
+    sand.setDust(dustOn)
+    this.textContent = dustOn ? 'Dust: On' : 'Dust: Off'
+    if (svgMode) renderInlineSVG()
+  }
+
+  var btnFreeze = document.getElementById('freeze')
+  var freezeTxt = document.getElementById('freeze-txt')
+  var hudFreezeBtn = document.getElementById('hud-freeze-btn')
+  var hudFreezeTxt = document.getElementById('hud-freeze-txt')
+  function syncFreezeUI() {
+    var fz = sand.isFrozen()
+    btnFreeze.classList.toggle('attivo', fz)
+    hudFreezeBtn.classList.toggle('attivo', fz)
+    freezeTxt.textContent = fz ? 'Resume' : 'Freeze'
+    hudFreezeTxt.textContent = fz ? 'Resume' : 'Freeze'
+    if (!recHandle) stato.textContent = infoBase()
+  }
+  function toggleFreeze() {
+    sand.setFrozen(!sand.isFrozen())
+    syncFreezeUI()
+  }
+  btnFreeze.onclick = toggleFreeze
+  hudFreezeBtn.onclick = toggleFreeze
+
+  var recHandle = null, recTimer = 0, recStart = 0
+  var btnRec = document.getElementById('rec')
+  var recTxt = document.getElementById('rec-txt')
+  var hudRecBtn = document.getElementById('hud-rec-btn')
+  var hudRecTxt = document.getElementById('hud-rec-txt')
+  var hudRecInd = document.getElementById('hud-rec-ind')
+  var hudRecTime = document.getElementById('hud-rec-time')
+
+  function fmtDur(ms) {
+    var sec = Math.floor(ms / 1000), m = Math.floor(sec / 60), s = sec % 60
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s
+  }
+  function toggleRec() {
+    if (svgMode) btnModoSvg.click()
+    if (!recHandle) {
+      try {
+        recHandle = sand.startRecording({ fps: 60, bitrate: 28000000 })
+      } catch (err) {
+        stato.textContent = 'REC unavailable: ' + err.message
+        return
+      }
+      recStart = Date.now()
+      btnRec.classList.add('rec-on')
+      hudRecBtn.classList.add('rec-on')
+      hudRecInd.style.display = 'inline-flex'
+      var tick = function () {
+        var tStr = fmtDur(Date.now() - recStart)
+        recTxt.textContent = 'Stop ' + tStr
+        hudRecTxt.textContent = 'Stop'
+        hudRecTime.textContent = tStr
+      }
+      tick()
+      recTimer = setInterval(tick, 250)
+      stato.textContent = 'REC 60 fps (' + canvas.width + '×' + canvas.height + ', ' + recHandle.ext.toUpperCase() + ')…'
+    } else {
+      var h = recHandle
+      recHandle = null
+      clearInterval(recTimer); recTimer = 0
+      btnRec.classList.remove('rec-on'); recTxt.textContent = 'REC'
+      hudRecBtn.classList.remove('rec-on'); hudRecTxt.textContent = 'REC'
+      hudRecInd.style.display = 'none'
+      stato.textContent = 'Saving clip…'
+      h.stop().then(function (res) {
+        var stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+        var name = 'abstand-clip-' + stamp + '.' + res.ext
+        var a = document.createElement('a')
+        a.href = URL.createObjectURL(res.blob)
+        a.download = name
+        a.click()
+        setTimeout(function () { URL.revokeObjectURL(a.href) }, 10000)
+        stato.textContent = 'Saved ' + name + ' (' + (res.blob.size / (1024 * 1024)).toFixed(1) + ' MB, ' + (res.durationMs / 1000).toFixed(1) + ' s)'
+      })
+    }
+  }
+  btnRec.onclick = toggleRec
+  hudRecBtn.onclick = toggleRec
+
+  window.addEventListener('keydown', function (e) {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return
+    if (e.code === 'Space') { e.preventDefault(); toggleFreeze(); return }
+    if (e.key === 'h' || e.key === 'H') toggleCleanUI()
+    if (e.key === 'r' || e.key === 'R') toggleRec()
+    if (e.key === 'p' || e.key === 'P') startBakedPreset(true)
+  })
+
+  var timer = 0, t = 0
+  function fermaSim() {
+    clearInterval(timer); timer = 0
+    var b = document.getElementById('sim')
+    b.textContent = 'Simulate sensors'
+    b.classList.remove('attivo')
+  }
+  document.getElementById('sim').onclick = function () {
+    if (timer) return fermaSim()
+    if (svgMode) btnModoSvg.click()
+    if (sand.isFrozen()) toggleFreeze()
+    setActiveProfileBtn(null)
+    this.textContent = 'Stop simulation'
+    this.classList.add('attivo')
+    timer = setInterval(function () {
+      if (sand.isFrozen()) return
+      t += 0.1
+      var skinDelta = 0.10 + 0.08 * Math.sin(t * 0.7)
+      var face = {
+        sadness: 0.3 + 0.3 * Math.sin(t * 0.5),
+        fear: 0.4 + 0.4 * Math.sin(t * 0.9 + 1),
+        joy: 0.2 + 0.2 * Math.sin(t * 0.3 + 2),
+        anger: Math.max(0, Math.sin(t * 0.4 + 3)) * 0.8,
+        disgust: 0.1
+      }
+      var v = AbstandSand.fromSensors(skinDelta, face)
+      sand.set(v); mostra(v)
+      stato.textContent = 'skin +' + (skinDelta * 100).toFixed(0) + '%'
+    }, 100)
+  }
+
+  var liveOn = false
+  document.getElementById('live').onclick = function () {
+    liveOn = !liveOn; fermaSim()
+    if (liveOn && svgMode) btnModoSvg.click()
+    this.textContent = liveOn ? 'Disconnect muting.py' : 'muting.py'
+    this.classList.toggle('attivo', liveOn)
+    if (liveOn) leggi()
+  }
+  function leggi() {
+    if (!liveOn) return
+    fetch('http://localhost:8000/state').then(function (r) { return r.json() }).then(function (s) {
+      var v = AbstandSand.fromState(s); sand.set(v); mostra(v)
+      stato.textContent = 'muting.py: ' + s.mode + (s.emo ? ' – ' + s.emo_label + ' – ' + s.phase : '')
+    }).catch(function () { stato.textContent = 'muting.py unreachable on localhost:8000' })
+      .then(function () { setTimeout(leggi, 300) })
+  }
+
+  var chiaro = false
+  document.getElementById('tono').onclick = function () {
+    chiaro = !chiaro; sand.setTone(chiaro ? 'light' : 'dark')
+    document.documentElement.classList.toggle('light', chiaro)
+    document.body.classList.toggle('light', chiaro)
+    this.textContent = chiaro ? 'Light' : 'Dark'
+    if (svgMode) renderInlineSVG()
+  }
+  document.getElementById('svg').onclick = function () {
+    var blob = sand.toSVGBlob({ size: 1000, dust: dustOn })
+    var a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'abstand.svg'
+    a.click()
+    setTimeout(function () { URL.revokeObjectURL(a.href) }, 5000)
+    stato.textContent = 'Saved SVG (' + (blob.size / 1024).toFixed(0) + ' KB)'
+  }
+  document.getElementById('png').onclick = function () {
+    var v = sand.getView()
+    var zoomed = v.zoom > 1.02 || v.zoom < 0.98 || currentAR !== '1-1'
+    stato.textContent = 'Rendering PNG 4K…'
+    sand.toPNG({ size: 4096, cropToView: zoomed }).then(function (blob) {
+      var a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = zoomed ? 'abstand-macro-4k.png' : 'abstand-4k.png'
+      a.click()
+      setTimeout(function () { URL.revokeObjectURL(a.href) }, 5000)
+      stato.textContent = 'Saved PNG 4K (' + (blob.size / 1024).toFixed(0) + ' KB)'
+    })
+  }
+  document.getElementById('jpg').onclick = function () {
+    var v = sand.getView()
+    var zoomed = v.zoom > 1.02 || v.zoom < 0.98 || currentAR !== '1-1'
+    stato.textContent = 'Rendering JPG 4K…'
+    sand.toJPG({ size: 4096, cropToView: zoomed, quality: 0.95 }).then(function (blob) {
+      var a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = zoomed ? 'abstand-macro-4k.jpg' : 'abstand-4k.jpg'
+      a.click()
+      setTimeout(function () { URL.revokeObjectURL(a.href) }, 5000)
+      stato.textContent = 'Saved JPG 4K (' + (blob.size / 1024).toFixed(0) + ' KB)'
+    })
+  }
+</script>
+</body>
+</html>
